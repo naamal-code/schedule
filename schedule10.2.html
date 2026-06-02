@@ -1,0 +1,1176 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>会議室予約表</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --label-width: 120px;
+      --slot-width: 42px;
+      --header-height: 34px;
+      --row-height: 58px;
+    }
+
+    body {
+      margin: 0;
+      font-family:
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Hiragino Sans",
+        "Yu Gothic",
+        sans-serif;
+      background: #f4f4f4;
+      color: #222;
+    }
+
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      background: #222;
+      color: white;
+    }
+
+    .app-header h1 {
+      margin: 0;
+      font-size: 22px;
+    }
+
+    #roomLabel {
+      margin: 4px 0 0;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+
+    .header-button {
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: white;
+      color: #222;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .control-panel {
+      display: grid;
+      grid-template-columns: minmax(180px, 1fr) 160px 160px minmax(240px, 2fr);
+      gap: 12px;
+      align-items: end;
+      padding: 14px 16px;
+      background: white;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .control-block {
+      display: grid;
+      gap: 4px;
+    }
+
+    .control-block label {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .control-block input,
+    .control-block select {
+      width: 100%;
+      padding: 9px 10px;
+      font-size: 16px;
+      border: 1px solid #aaa;
+      border-radius: 8px;
+      background: white;
+    }
+
+    .control-help {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #555;
+    }
+
+    .mode-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .mode-button {
+      padding: 9px 10px;
+      border: 1px solid #aaa;
+      border-radius: 8px;
+      background: white;
+      color: #222;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mode-button.active {
+      background: #222;
+      color: white;
+      border-color: #222;
+    }
+
+    .calendar-area {
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    .calendar {
+      position: relative;
+      display: grid;
+      width: max-content;
+      min-width: max-content;
+      background: white;
+      border-top: 2px solid #333;
+      border-left: 2px solid #333;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .grid-cell {
+      border-right: 1px solid #aaa;
+      border-bottom: 1px solid #aaa;
+      background: white;
+    }
+
+    .corner-cell {
+      background: transparent;
+      border-right: none;
+      border-bottom: none;
+      pointer-events: none;
+    }
+
+    .time-cell {
+      background: transparent;
+      border-right: none;
+      border-bottom: none;
+      pointer-events: none;
+    }
+
+    .time-marker {
+      position: absolute;
+      transform: translateX(-50%);
+      z-index: 30;
+      min-width: 22px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      background: #f4f4f4;
+      color: #111;
+      font-size: 14px;
+      font-weight: 900;
+      text-align: center;
+      pointer-events: none;
+      line-height: 1.1;
+    }
+
+    .time-marker::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      width: 2px;
+      height: 8px;
+      background: #333;
+      transform: translateX(-50%);
+    }
+
+    .room-cell {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      background: #fafafa;
+      border-right: 2px solid #333;
+    }
+
+    .slot-cell {
+      cursor: crosshair;
+    }
+
+    .slot-cell:hover {
+      background: #f7fbff;
+    }
+
+    .slot-cell.selected {
+      background: rgba(0, 120, 255, 0.22);
+    }
+
+    body.delete-mode .slot-cell {
+      cursor: cell;
+    }
+
+    body.delete-mode .slot-cell.selected {
+      background: rgba(255, 0, 0, 0.24);
+    }
+
+    .reservation {
+      z-index: 10;
+      align-self: stretch;
+      justify-self: stretch;
+      margin: 8px 4px;
+      padding: 8px 10px;
+      border: 2px solid rgba(0, 0, 0, 0.25);
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 800;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      cursor: default;
+
+      /*
+        重要：
+        予約オブジェクトは視覚表示専用。
+        マウス・タッチの当たり判定を持たせない。
+        これで削除モードでも下の表セルを直接判定できる。
+      */
+      pointer-events: none;
+    }
+
+    .color-yellow {
+      background: #ffff55;
+    }
+
+    .color-green {
+      background: #82f59c;
+    }
+
+    .color-blue {
+      background: #9be7e7;
+    }
+
+    .color-deepblue {
+      background: #6fa8ff;
+    }
+
+    .color-red {
+      background: #ff7b7b;
+    }
+
+    .color-purple {
+      background: #d8c8ff;
+    }
+
+    .color-orange {
+      background: #ffc46b;
+    }
+
+
+
+    .year-view {
+      padding: 16px;
+    }
+
+    .year-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .year-title {
+      margin: 0;
+      font-size: 22px;
+    }
+
+    .year-help {
+      margin: 4px 0 0;
+      color: #555;
+      font-size: 14px;
+    }
+
+    .month-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    .month-card {
+      background: white;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    }
+
+    .month-title {
+      margin: 0 0 8px;
+      font-size: 17px;
+      text-align: center;
+    }
+
+    .weekday-row,
+    .date-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .weekday {
+      padding: 4px 0;
+      color: #666;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .date-button {
+      min-height: 34px;
+      border: 1px solid #ddd;
+      border-radius: 7px;
+      background: #fafafa;
+      color: #222;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .date-button:hover {
+      background: #eaf3ff;
+      border-color: #7aaeff;
+    }
+
+    .date-button.sunday {
+      color: #c93030;
+    }
+
+    .date-button.saturday {
+      color: #2468c9;
+    }
+
+    .date-empty {
+      min-height: 34px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 700px) {
+      .app-header {
+        align-items: stretch;
+        flex-direction: column;
+      }
+
+      .header-button {
+        width: 100%;
+      }
+
+      .control-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .month-grid {
+        grid-template-columns: 1fr;
+      }
+
+      :root {
+        --label-width: 105px;
+        --slot-width: 39px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <section id="yearView" class="year-view">
+    <div class="year-header">
+      <div>
+        <h1 class="year-title">2026年カレンダー</h1>
+        <p class="year-help">日にちを選択すると、その日の会議室予約表を表示します。</p>
+      </div>
+    </div>
+
+    <div id="yearCalendar" class="month-grid"></div>
+  </section>
+
+  <section id="reservationView" class="hidden">
+    <header class="app-header">
+      <div>
+        <h1>会議室予約表</h1>
+        <p id="roomLabel">共有IDを読み込み中...</p>
+        <p id="dateLabel">日付を読み込み中...</p>
+      </div>
+
+      <div style="display: grid; gap: 8px;">
+        <button id="backToYearBtn" class="header-button" type="button">
+          カレンダーに戻る
+        </button>
+        <button id="copyUrlBtn" class="header-button" type="button">
+          共有URLをコピー
+        </button>
+      </div>
+    </header>
+
+    <section class="control-panel">
+      <div class="control-block">
+        <label for="reservationTitle">予約名</label>
+        <input
+          id="reservationTitle"
+          type="text"
+          placeholder="予約者名を入力："
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="control-block">
+        <label for="reservationColor">色</label>
+        <select id="reservationColor">
+          <option value="color-red">赤</option>
+          <option value="color-deepblue">青</option>
+          <option value="color-yellow">黄</option>
+          <option value="color-green">緑</option>
+          <option value="color-purple">紫</option>
+          <option value="color-orange">橙</option>
+          <option value="color-blue">水色</option>
+        </select>
+      </div>
+
+      <div class="control-block">
+        <label>操作モード</label>
+        <div class="mode-buttons">
+          <button id="inputModeBtn" type="button" class="mode-button active">
+            入力
+          </button>
+          <button id="deleteModeBtn" type="button" class="mode-button">
+            削除
+          </button>
+        </div>
+      </div>
+
+      <div class="control-help">
+        入力：時間範囲をドラッグして予約を追加。<br>
+        削除：削除したい予約をクリックして削除。
+      </div>
+    </section>
+
+    <main class="calendar-area">
+      <div id="calendar" class="calendar"></div>
+    </main>
+  </section>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+    /*
+      Firebase Consoleで取得した設定に置き換える。
+    */
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzlwvgnS_9H08MCQVSYNa5lYGqN96T-3k",
+      authDomain: "spectrophotometer-reservation.firebaseapp.com",
+      projectId: "spectrophotometer-reservation",
+      storageBucket: "spectrophotometer-reservation.firebasestorage.app",
+      messagingSenderId: "106422700221",
+      appId: "1:106422700221:web:7a81698596cf6e7d840fd4"
+    };
+
+    const rooms = ["会議室 1", "会議室 2"];
+
+    const startHour = 9;
+    const endHour = 17;
+    const slotMinutes = 30;
+    const slotTotal = ((endHour - startHour) * 60) / slotMinutes;
+
+    const yearView = document.getElementById("yearView");
+    const reservationView = document.getElementById("reservationView");
+    const yearCalendar = document.getElementById("yearCalendar");
+    const calendar = document.getElementById("calendar");
+    const roomLabel = document.getElementById("roomLabel");
+    const dateLabel = document.getElementById("dateLabel");
+    const reservationTitle = document.getElementById("reservationTitle");
+    const reservationColor = document.getElementById("reservationColor");
+    const copyUrlBtn = document.getElementById("copyUrlBtn");
+    const backToYearBtn = document.getElementById("backToYearBtn");
+    const inputModeBtn = document.getElementById("inputModeBtn");
+    const deleteModeBtn = document.getElementById("deleteModeBtn");
+
+    let currentMode = "input";
+    let latestReservations = [];
+    let selectedDate = getDateFromUrl();
+    let unsubscribeReservations = null;
+
+    const roomId = getOrCreateRoomId();
+    roomLabel.textContent = `共有ID：${roomId}`;
+
+    let db = null;
+    let reservationsRef = null;
+    let useFirebase = true;
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+    } catch (error) {
+      console.warn("Firebase初期化に失敗しました。ローカル表示のみで動作します。", error);
+      useFirebase = false;
+    }
+
+    const localReservationsByDate = new Map();
+
+    function getLocalReservationsForSelectedDate() {
+      if (!localReservationsByDate.has(selectedDate)) {
+        localReservationsByDate.set(selectedDate, []);
+      }
+
+      return localReservationsByDate.get(selectedDate);
+    }
+
+    let isDragging = false;
+    let dragStartCell = null;
+    let dragCurrentCell = null;
+    let activePointerId = null;
+    let pointerIsInsideGrid = false;
+    let documentPointerEventsReady = false;
+
+    renderYearCalendar();
+
+    if (selectedDate) {
+      showReservationView(selectedDate);
+    } else {
+      showYearView();
+    }
+
+    backToYearBtn.addEventListener("click", () => {
+      cancelDrag();
+      showYearView();
+      const url = new URL(location.href);
+      url.searchParams.delete("date");
+      history.replaceState(null, "", url);
+    });
+
+    copyUrlBtn.addEventListener("click", async () => {
+      cancelDrag();
+
+      try {
+        await navigator.clipboard.writeText(location.href);
+        alert("共有URLをコピーしました");
+      } catch {
+        prompt("このURLをコピーして共有してください", location.href);
+      }
+    });
+
+    inputModeBtn.addEventListener("click", () => {
+      cancelDrag();
+      setMode("input");
+    });
+
+    deleteModeBtn.addEventListener("click", () => {
+      cancelDrag();
+      setMode("delete");
+    });
+
+
+    function renderYearCalendar() {
+      yearCalendar.innerHTML = "";
+
+      const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+
+      for (let month = 0; month < 12; month++) {
+        const monthCard = document.createElement("section");
+        monthCard.className = "month-card";
+
+        const title = document.createElement("h2");
+        title.className = "month-title";
+        title.textContent = `${month + 1}月`;
+        monthCard.appendChild(title);
+
+        const weekdayRow = document.createElement("div");
+        weekdayRow.className = "weekday-row";
+        weekdays.forEach((weekday) => {
+          const weekdayCell = document.createElement("div");
+          weekdayCell.className = "weekday";
+          weekdayCell.textContent = weekday;
+          weekdayRow.appendChild(weekdayCell);
+        });
+        monthCard.appendChild(weekdayRow);
+
+        const dateGrid = document.createElement("div");
+        dateGrid.className = "date-grid";
+
+        const firstDay = new Date(2026, month, 1).getDay();
+        const daysInMonth = new Date(2026, month + 1, 0).getDate();
+
+        for (let i = 0; i < firstDay; i++) {
+          const empty = document.createElement("div");
+          empty.className = "date-empty";
+          dateGrid.appendChild(empty);
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const button = document.createElement("button");
+          const date = formatDate(2026, month + 1, day);
+          const weekday = new Date(2026, month, day).getDay();
+
+          button.type = "button";
+          button.className = "date-button";
+          button.textContent = String(day);
+          button.dataset.date = date;
+
+          if (weekday === 0) button.classList.add("sunday");
+          if (weekday === 6) button.classList.add("saturday");
+
+          button.addEventListener("click", () => {
+            showReservationView(date);
+          });
+
+          dateGrid.appendChild(button);
+        }
+
+        monthCard.appendChild(dateGrid);
+        yearCalendar.appendChild(monthCard);
+      }
+    }
+
+    function showYearView() {
+      yearView.classList.remove("hidden");
+      reservationView.classList.add("hidden");
+
+      if (unsubscribeReservations) {
+        unsubscribeReservations();
+        unsubscribeReservations = null;
+      }
+    }
+
+    function showReservationView(date) {
+      selectedDate = date;
+      yearView.classList.add("hidden");
+      reservationView.classList.remove("hidden");
+      dateLabel.textContent = `日付：${formatJapaneseDate(date)}`;
+
+      const url = new URL(location.href);
+      url.searchParams.set("date", selectedDate);
+      history.replaceState(null, "", url);
+
+      renderCalendarGrid();
+
+      if (useFirebase) {
+        subscribeReservations();
+      } else {
+        redrawLocalReservations();
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+
+      inputModeBtn.classList.toggle("active", mode === "input");
+      deleteModeBtn.classList.toggle("active", mode === "delete");
+
+      document.body.classList.toggle("delete-mode", mode === "delete");
+    }
+
+    function renderCalendarGrid() {
+      calendar.innerHTML = "";
+
+      calendar.style.gridTemplateColumns =
+        `var(--label-width) repeat(${slotTotal}, var(--slot-width))`;
+
+      calendar.style.gridTemplateRows =
+        `var(--header-height) repeat(${rooms.length}, var(--row-height))`;
+
+      const corner = document.createElement("div");
+      corner.className = "grid-cell corner-cell";
+      corner.style.gridColumn = "1";
+      corner.style.gridRow = "1";
+      calendar.appendChild(corner);
+
+      for (let slot = 0; slot < slotTotal; slot++) {
+        const timeCell = document.createElement("div");
+        timeCell.className = "grid-cell time-cell";
+        timeCell.style.gridColumn = String(slot + 2);
+        timeCell.style.gridRow = "1";
+        calendar.appendChild(timeCell);
+      }
+
+      renderTimeMarkers();
+
+      rooms.forEach((roomName, roomIndex) => {
+        const roomCell = document.createElement("div");
+        roomCell.className = "grid-cell room-cell";
+        roomCell.textContent = roomName;
+        roomCell.style.gridColumn = "1";
+        roomCell.style.gridRow = String(roomIndex + 2);
+        calendar.appendChild(roomCell);
+
+        for (let slot = 0; slot < slotTotal; slot++) {
+          const slotCell = document.createElement("div");
+          slotCell.className = "grid-cell slot-cell";
+          slotCell.dataset.roomIndex = String(roomIndex);
+          slotCell.dataset.slot = String(slot);
+          slotCell.style.gridColumn = String(slot + 2);
+          slotCell.style.gridRow = String(roomIndex + 2);
+
+          slotCell.addEventListener("pointerdown", handlePointerDown);
+
+          calendar.appendChild(slotCell);
+        }
+      });
+
+      if (!documentPointerEventsReady) {
+        document.addEventListener("pointermove", handlePointerMove);
+        document.addEventListener("pointerup", handlePointerUp);
+        document.addEventListener("pointercancel", cancelDrag);
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            cancelDrag();
+          }
+        });
+        documentPointerEventsReady = true;
+      }
+    }
+
+    function renderTimeMarkers() {
+      const labelWidth = getCssPixelValue("--label-width");
+      const slotWidth = getCssPixelValue("--slot-width");
+      const headerHeight = getCssPixelValue("--header-height");
+
+      for (let hour = startHour; hour <= endHour; hour++) {
+        const marker = document.createElement("div");
+        marker.className = "time-marker";
+        marker.textContent = String(hour);
+
+        const slotsFromStart = ((hour - startHour) * 60) / slotMinutes;
+        const left = labelWidth + slotsFromStart * slotWidth;
+
+        marker.style.left = `${left}px`;
+        marker.style.top = `${Math.max(4, headerHeight - 26)}px`;
+
+        calendar.appendChild(marker);
+      }
+    }
+
+    function subscribeReservations() {
+      if (unsubscribeReservations) {
+        unsubscribeReservations();
+      }
+
+      reservationsRef = collection(
+        db,
+        "rooms",
+        roomId,
+        "dates",
+        selectedDate,
+        "reservations"
+      );
+
+      unsubscribeReservations = onSnapshot(
+        reservationsRef,
+        (snapshot) => {
+          removeReservationBlocks();
+          latestReservations = [];
+
+          snapshot.forEach((docSnap) => {
+            const reservation = {
+              id: docSnap.id,
+              ...docSnap.data()
+            };
+
+            latestReservations.push(reservation);
+            renderReservation(docSnap.id, reservation);
+          });
+        },
+        (error) => {
+          console.error("Firestoreの読み込みに失敗しました。", error);
+          alert("Firestoreの読み込みに失敗しました。設定を確認してください。");
+        }
+      );
+    }
+
+    function renderReservation(id, reservation) {
+      const roomIndex = rooms.indexOf(reservation.roomName);
+
+      if (roomIndex === -1) return;
+      if (!Number.isInteger(reservation.startSlot)) return;
+      if (!Number.isInteger(reservation.endSlot)) return;
+      if (reservation.startSlot < 0) return;
+      if (reservation.endSlot > slotTotal) return;
+      if (reservation.startSlot >= reservation.endSlot) return;
+
+      const block = document.createElement("div");
+
+      block.className = `reservation ${reservation.colorClass || "color-yellow"}`;
+      block.style.gridColumn = `${reservation.startSlot + 2} / ${reservation.endSlot + 2}`;
+      block.style.gridRow = String(roomIndex + 2);
+      block.textContent = reservation.title || "予約";
+
+      block.title = [
+        reservation.title || "予約",
+        reservation.roomName,
+        `${slotToTime(reservation.startSlot)}〜${slotToTime(reservation.endSlot)}`
+      ].join("\n");
+
+      calendar.appendChild(block);
+    }
+
+    function handlePointerDown(event) {
+      const cell = event.currentTarget;
+
+      if (!cell.classList.contains("slot-cell")) return;
+
+      isDragging = true;
+      activePointerId = event.pointerId;
+      dragStartCell = getCellInfo(cell);
+      dragCurrentCell = getCellInfo(cell);
+      pointerIsInsideGrid = true;
+
+      clearSelectedCells();
+      paintSelectedCells();
+
+      event.preventDefault();
+    }
+
+    function handlePointerMove(event) {
+      if (!isDragging) return;
+      if (event.pointerId !== activePointerId) return;
+
+      const cell = getSlotCellFromPoint(event.clientX, event.clientY);
+
+      /*
+        表の外に出たら、選択範囲を無効化する。
+        これにより、表外のボタンを押した時などに直前の当たり判定が残らない。
+      */
+      if (!cell) {
+        pointerIsInsideGrid = false;
+        dragCurrentCell = null;
+        clearSelectedCells();
+        return;
+      }
+
+      const cellInfo = getCellInfo(cell);
+
+      /*
+        別の会議室行にまたいだ場合も、この選択は無効扱い。
+        意図しない入力・削除を避ける。
+      */
+      if (cellInfo.roomIndex !== dragStartCell.roomIndex) {
+        pointerIsInsideGrid = false;
+        dragCurrentCell = null;
+        clearSelectedCells();
+        return;
+      }
+
+      pointerIsInsideGrid = true;
+      dragCurrentCell = cellInfo;
+
+      clearSelectedCells();
+      paintSelectedCells();
+
+      event.preventDefault();
+    }
+
+    async function handlePointerUp(event) {
+      if (!isDragging) return;
+      if (event.pointerId !== activePointerId) return;
+
+      const cell = getSlotCellFromPoint(event.clientX, event.clientY);
+
+      /*
+        表の外で離した場合は確定しない。
+        これが、表外での意図しない入力・削除を防ぐ中心部分。
+      */
+      if (!cell) {
+        cancelDrag();
+        return;
+      }
+
+      const cellInfo = getCellInfo(cell);
+
+      if (!dragStartCell || cellInfo.roomIndex !== dragStartCell.roomIndex) {
+        cancelDrag();
+        return;
+      }
+
+      dragCurrentCell = cellInfo;
+      pointerIsInsideGrid = true;
+
+      await finalizeSelection();
+    }
+
+    function cancelDrag() {
+      clearSelectedCells();
+      resetDragState();
+    }
+
+    async function finalizeSelection() {
+      if (!dragStartCell || !dragCurrentCell || !pointerIsInsideGrid) {
+        resetDragState();
+        return;
+      }
+
+      const roomIndex = dragStartCell.roomIndex;
+      const startSlot = Math.min(dragStartCell.slot, dragCurrentCell.slot);
+      const endSlot = Math.max(dragStartCell.slot, dragCurrentCell.slot) + 1;
+      const roomName = rooms[roomIndex];
+
+      if (currentMode === "input") {
+        const reservation = {
+          title: reservationTitle.value.trim() || "予約",
+          colorClass: reservationColor.value,
+          roomName,
+          date: selectedDate,
+          startSlot,
+          endSlot,
+          startTime: slotToTime(startSlot),
+          endTime: slotToTime(endSlot),
+          createdAt: serverTimestamp()
+        };
+
+        try {
+          if (useFirebase) {
+            await addDoc(reservationsRef, reservation);
+          } else {
+            getLocalReservationsForSelectedDate().push({
+              id: crypto.randomUUID(),
+              ...reservation,
+              createdAt: new Date().toISOString()
+            });
+            redrawLocalReservations();
+          }
+        } catch (error) {
+          console.error("予約の追加に失敗しました。", error);
+          alert("予約の追加に失敗しました。再度確認してください。");
+        }
+
+        clearSelectedCells();
+        resetDragState();
+        return;
+      }
+
+      if (currentMode === "delete") {
+        const targets = latestReservations.filter((reservation) => {
+          if (reservation.roomName !== roomName) return false;
+          return reservation.startSlot < endSlot && reservation.endSlot > startSlot;
+        });
+
+        if (targets.length === 0) {
+          clearSelectedCells();
+          resetDragState();
+          return;
+        }
+
+        const ok = confirm(`${targets.length}件の予約を削除しますか？`);
+
+        if (!ok) {
+          clearSelectedCells();
+          resetDragState();
+          return;
+        }
+
+        try {
+          if (useFirebase) {
+            await Promise.all(
+              targets.map((reservation) => {
+                return deleteDoc(doc(db, "rooms", roomId, "dates", selectedDate, "reservations", reservation.id));
+              })
+            );
+          } else {
+            const targetIds = new Set(targets.map((reservation) => reservation.id));
+
+            const localReservations = getLocalReservationsForSelectedDate();
+            localReservationsByDate.set(
+              selectedDate,
+              localReservations.filter((reservation) => {
+                return !targetIds.has(reservation.id);
+              })
+            );
+
+            redrawLocalReservations();
+          }
+        } catch (error) {
+          console.error("予約の削除に失敗しました。", error);
+          alert("予約の削除に失敗しました。再度確認してください。");
+        }
+
+        clearSelectedCells();
+        resetDragState();
+      }
+    }
+
+    function getSlotCellFromPoint(clientX, clientY) {
+      const element = document.elementFromPoint(clientX, clientY);
+
+      if (!element) return null;
+
+      if (element.classList.contains("slot-cell")) {
+        return element;
+      }
+
+      const closestSlot = element.closest?.(".slot-cell");
+      if (closestSlot) {
+        return closestSlot;
+      }
+
+      /*
+        予約オブジェクトは pointer-events: none なので通常ここには来ない。
+        ただし環境差対策として、座標から表セルを厳密に逆算する。
+      */
+      return getSlotCellByCoordinate(clientX, clientY);
+    }
+
+    function getSlotCellByCoordinate(clientX, clientY) {
+      const rect = calendar.getBoundingClientRect();
+
+      if (
+        clientX < rect.left ||
+        clientX >= rect.right ||
+        clientY < rect.top ||
+        clientY >= rect.bottom
+      ) {
+        return null;
+      }
+
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+
+      const labelWidth = getCssPixelValue("--label-width");
+      const slotWidth = getCssPixelValue("--slot-width");
+      const headerHeight = getCssPixelValue("--header-height");
+      const rowHeight = getCssPixelValue("--row-height");
+
+      const slot = Math.floor((x - labelWidth) / slotWidth);
+      const roomIndex = Math.floor((y - headerHeight) / rowHeight);
+
+      if (slot < 0 || slot >= slotTotal) return null;
+      if (roomIndex < 0 || roomIndex >= rooms.length) return null;
+
+      return document.querySelector(
+        `.slot-cell[data-room-index="${roomIndex}"][data-slot="${slot}"]`
+      );
+    }
+
+    function getCssPixelValue(name) {
+      const value = getComputedStyle(document.documentElement)
+        .getPropertyValue(name)
+        .trim();
+
+      return Number(value.replace("px", ""));
+    }
+
+    function redrawLocalReservations() {
+      removeReservationBlocks();
+
+      const localReservations = getLocalReservationsForSelectedDate();
+      latestReservations = [...localReservations];
+
+      localReservations.forEach((reservation) => {
+        renderReservation(reservation.id, reservation);
+      });
+    }
+
+    function removeReservationBlocks() {
+      document.querySelectorAll(".reservation").forEach((el) => {
+        el.remove();
+      });
+    }
+
+    function paintSelectedCells() {
+      if (!dragStartCell || !dragCurrentCell || !pointerIsInsideGrid) return;
+
+      const roomIndex = dragStartCell.roomIndex;
+      const startSlot = Math.min(dragStartCell.slot, dragCurrentCell.slot);
+      const endSlot = Math.max(dragStartCell.slot, dragCurrentCell.slot);
+
+      document.querySelectorAll(".slot-cell").forEach((cell) => {
+        const cellInfo = getCellInfo(cell);
+
+        if (
+          cellInfo.roomIndex === roomIndex &&
+          cellInfo.slot >= startSlot &&
+          cellInfo.slot <= endSlot
+        ) {
+          cell.classList.add("selected");
+        }
+      });
+    }
+
+    function clearSelectedCells() {
+      document.querySelectorAll(".slot-cell.selected").forEach((cell) => {
+        cell.classList.remove("selected");
+      });
+    }
+
+    function resetDragState() {
+      isDragging = false;
+      dragStartCell = null;
+      dragCurrentCell = null;
+      activePointerId = null;
+      pointerIsInsideGrid = false;
+    }
+
+    function getCellInfo(cell) {
+      return {
+        roomIndex: Number(cell.dataset.roomIndex),
+        slot: Number(cell.dataset.slot)
+      };
+    }
+
+    function slotToTime(slot) {
+      const totalMinutes = startHour * 60 + slot * slotMinutes;
+      const hour = Math.floor(totalMinutes / 60);
+      const minute = totalMinutes % 60;
+
+      return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+    }
+
+    function getDateFromUrl() {
+      const params = new URLSearchParams(location.search);
+      const date = params.get("date");
+
+      if (/^2026-\d{2}-\d{2}$/.test(date || "")) {
+        return date;
+      }
+
+      return "";
+    }
+
+    function formatDate(year, month, day) {
+      return [
+        String(year),
+        String(month).padStart(2, "0"),
+        String(day).padStart(2, "0")
+      ].join("-");
+    }
+
+    function formatJapaneseDate(dateText) {
+      const [year, month, day] = dateText.split("-").map(Number);
+      const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+      const weekday = weekdays[new Date(year, month - 1, day).getDay()];
+
+      return `${year}年${month}月${day}日（${weekday}）`;
+    }
+
+    function getOrCreateRoomId() {
+      const hash = location.hash.replace("#", "").trim();
+
+      if (hash) {
+        return hash;
+      }
+
+      const newId = crypto.randomUUID().slice(0, 8);
+      location.hash = newId;
+      return newId;
+    }
+  </script>
+</body>
+</html>
