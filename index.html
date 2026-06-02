@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <title>会議室予約表</title>
+  <title>分光予約システム</title>
 
   <style>
     * {
@@ -378,7 +378,7 @@
       }
 
       :root {
-        --label-width: 105px;
+        --label-width: 65px;
         --slot-width: 39px;
       }
     }
@@ -389,8 +389,8 @@
   <section id="yearView" class="year-view">
     <div class="year-header">
       <div>
-        <h1 class="year-title">2026年カレンダー</h1>
-        <p class="year-help">日にちを選択すると、その日の会議室予約表を表示します。</p>
+        <h1 class="year-title">2026</h1>
+        <p class="year-help">日にちを選択</p>
       </div>
     </div>
 
@@ -486,7 +486,7 @@
       appId: "1:106422700221:web:7a81698596cf6e7d840fd4"
     };
 
-    const rooms = ["会議室 1", "会議室 2"];
+    const rooms = ["窓側", "廊下側"];
 
     const startHour = 9;
     const endHour = 17;
